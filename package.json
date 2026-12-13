@@ -1,14 +1,18 @@
 {
   "name": "beui-demo",
-  "version": "0.0.0",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint"
+    "lint": "oxlint",
+    "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@floating-ui/dom": "^1.8.0",
     "@tailwindcss/vite": "^4.3.5",
     "clsx": "^2.1.1",

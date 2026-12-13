@@ -1,0 +1,8 @@
+{
+  "appId": "ai.beui.chat.demo",
+  "appName": "beUI Chat",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}
