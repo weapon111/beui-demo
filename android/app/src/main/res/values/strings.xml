@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">beUI Chat</string>
+    <string name="title_activity_main">beUI Chat</string>
+    <string name="package_name">ai.beui.chat.demo</string>
+    <string name="custom_url_scheme">ai.beui.chat.demo</string>
+    <string name="accessibility_description">用于创造模式中的屏幕节点读取、截图识别、全局操作和手势控制。</string>
+</resources>
