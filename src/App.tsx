@@ -1,117 +1,505 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./components/beui/motion/button/base";
 import { PromptInput } from "./components/beui/agents/prompt-input";
 import {
   AnimatedToastStack,
   useAnimatedToastStack,
 } from "./components/beui/motion/animated-toast-stack";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { CreativePanel } from "./components/CreativePanel";
+import {
+  createChatCompletion,
+  isAiConfigured,
+  loadAiSettings,
+  saveAiSettings,
+  type AiSettings,
+  type ChatMessage,
+  type ToolCall,
+} from "./lib/ai";
+import {
+  executeTool,
+  findTool,
+  loadPlugins,
+  savePlugins,
+  toolSchemas,
+  type Plugin,
+} from "./lib/plugins";
+
+type Role = "user" | "assistant";
+type Message = {
+  id: string;
+  role: Role | "tool";
+  content: string;
+  time: string;
+  toolCallId?: string;
+  toolCalls?: import("./lib/ai").ToolCall[];
+  imageUrl?: string;
+};
 
 const models = [
-  { value: "beui-demo-fast", label: "快速模型" },
-  { value: "beui-demo-pro", label: "专业模型" },
+  { value: "beui-fast", label: "快速模型" },
+  { value: "beui-pro", label: "专业模型" },
 ];
 
 const commands = [
-  { value: "总结", label: "总结", description: "提炼当前内容的重点" },
-  { value: "改写", label: "改写", description: "调整表达风格" },
-  { value: "翻译", label: "翻译", description: "翻译成英文" },
+  { value: "总结", label: "总结", description: "提炼重点" },
+  { value: "改写", label: "改写", description: "调整表达" },
+  { value: "翻译", label: "翻译", description: "中英互译" },
 ];
 
+const STORAGE_KEY = "beui-ai-chat-messages-v1";
+
+function nowTime() {
+  return new Date().toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function makeReply(text: string, model: string, command: string) {
+  const prefix = command ? `【${command}】` : "";
+  const modelNote = model === "beui-pro" ? "专业模式" : "快速模式";
+  return `${prefix}已收到：“${text}”。\n\n当前是本地演示回复（${modelNote}），还没有连接真实大模型。接入后端后，这里会返回模型生成内容。`;
+}
+
 export default function App() {
-  const [count, setCount] = useState(0);
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Message[]) : [
+        {
+          id: "welcome",
+          role: "assistant",
+          content: "你好，我是 beUI 聊天助手 Demo。可以输入问题，也可以用 / 选择命令。",
+          time: nowTime(),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
   const [prompt, setPrompt] = useState("");
   const [model, setModel] = useState(models[0].value);
   const [command, setCommand] = useState(commands[0].value);
   const [loading, setLoading] = useState(false);
-  const { toasts, push, dismiss } = useAnimatedToastStack();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [creativeOpen, setCreativeOpen] = useState(false);
+  const [creativeEnabled, setCreativeEnabled] = useState(false);
+  const [plugins, setPlugins] = useState<Plugin[]>(() => loadPlugins());
+  const [pendingApproval, setPendingApproval] = useState<{
+    toolName: string;
+    args: Record<string, unknown>;
+    risk: string;
+  } | null>(null);
+  const approvalResolverRef = useRef<((approved: boolean) => void) | null>(null);
+  const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings());
+  const [testing, setTesting] = useState(false);
+  const { toasts, showToast, dismissToast } = useAnimatedToastStack();
+  const messageListRef = useRef<HTMLElement>(null);
+  const timerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const handleSubmit = (value: string) => {
-    if (!value.trim()) return;
-    setLoading(true);
-    window.setTimeout(() => {
-      setLoading(false);
-      push({
-        title: "演示请求已完成",
-        description: `模型：${model}；命令：${command}；内容：${value.slice(0, 40)}`,
-        status: "success",
-      });
-    }, 900);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    const list = messageListRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+  }, [messages, loading]);
+
+  useEffect(() => {
+    saveAiSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    savePlugins(plugins);
+  }, [plugins]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const appendAssistant = (content: string) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-a`,
+        role: "assistant",
+        content,
+        time: nowTime(),
+      },
+    ]);
   };
 
-  return (
-    <main className="min-h-screen bg-background text-foreground">
-      <section className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-6 py-16">
-        <header className="space-y-3">
-          <p className="text-sm font-medium text-muted-foreground">beUI local demo</p>
-          <h1 className="text-4xl font-semibold tracking-tight">React + Vite + Tailwind</h1>
-          <p className="max-w-2xl text-muted-foreground">
-            已接入 Button、Animated Toast Stack 和 Prompt Input。Toast 与输入框只做前端交互，未连接真实模型。
-          </p>
-        </header>
+  const testConnection = async (nextSettings: AiSettings) => {
+    if (!isAiConfigured(nextSettings)) {
+      showToast({ title: "请先填写 Base URL、API Key 和模型 ID", status: "error" });
+      return;
+    }
+    setTesting(true);
+    try {
+      const result = await createChatCompletion(
+        nextSettings,
+        [{ role: "user", content: "ping" }],
+      );
+      showToast({
+        title: "连接成功",
+        description: (result.content ?? "模型已响应").slice(0, 120),
+        status: "success",
+      });
+    } catch (error) {
+      showToast({
+        title: "连接失败",
+        description: error instanceof Error ? error.message : "未知错误",
+        status: "error",
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" onClick={() => setCount((v) => v + 1)}>
-            点击计数：{count}
-          </Button>
+  const requestApproval = (toolName: string, args: Record<string, unknown>, risk: string) =>
+    new Promise<boolean>((resolve) => {
+      approvalResolverRef.current = resolve;
+      setPendingApproval({ toolName, args, risk });
+    });
+
+  const resolveApproval = (approved: boolean) => {
+    setPendingApproval(null);
+    approvalResolverRef.current?.(approved);
+    approvalResolverRef.current = null;
+  };
+
+  const runToolCall = async (call: ToolCall): Promise<{ text: string; imageUrl?: string }> => {
+    let args: Record<string, unknown> = {};
+    try {
+      args = JSON.parse(call.function.arguments || "{}");
+    } catch {
+      return { text: "工具参数不是合法 JSON，已跳过执行。" };
+    }
+
+    const match = findTool(plugins, call.function.name);
+    const risk = match?.tool.risk ?? "action";
+    if (risk !== "read") {
+      const approved = await requestApproval(call.function.name, args, risk);
+      if (!approved) return { text: "用户拒绝了该工具调用。" };
+    }
+
+    try {
+      const result = await executeTool(plugins, call.function.name, args);
+      return typeof result === "string" ? { text: result } : result;
+    } catch (error) {
+      return { text: `工具执行失败：${error instanceof Error ? error.message : "未知错误"}` };
+    }
+  };
+
+  const send = async (value: string) => {
+    const text = value.trim();
+    if (!text || loading) return;
+    const userMessage: Message = {
+      id: `${Date.now()}-u`,
+      role: "user",
+      content: text,
+      time: nowTime(),
+    };
+    const nextMessages = [...messages, userMessage];
+    setMessages(nextMessages);
+    setPrompt("");
+    setLoading(true);
+
+    if (!isAiConfigured(settings)) {
+      timerRef.current = window.setTimeout(() => {
+        appendAssistant(makeReply(text, model, command));
+        setLoading(false);
+      }, 850);
+      return;
+    }
+
+    abortRef.current = new AbortController();
+    try {
+      let apiMessages: ChatMessage[] = nextMessages.map((message) => {
+        if (message.role === "tool") {
+          return { role: "tool", content: message.content, tool_call_id: message.toolCallId };
+        }
+        if (message.toolCalls) {
+          return { role: "assistant", content: message.content, tool_calls: message.toolCalls };
+        }
+        if (message.imageUrl) {
+          return {
+            role: message.role,
+            content: [
+              { type: "text", text: message.content },
+              { type: "image_url", image_url: { url: message.imageUrl } },
+            ],
+          };
+        }
+        return { role: message.role, content: message.content };
+      });
+
+      for (let step = 0; step < 5; step += 1) {
+        const tools = creativeEnabled ? toolSchemas(plugins) : [];
+        const result = await createChatCompletion(
+          settings,
+          apiMessages,
+          abortRef.current.signal,
+          tools,
+        );
+
+        if (result.toolCalls.length === 0) {
+          appendAssistant(result.content ?? "（模型没有返回文本）");
+          break;
+        }
+
+        const assistantMessage: Message = {
+          id: `${Date.now()}-a-${step}`,
+          role: "assistant",
+          content: result.content ?? "",
+          time: nowTime(),
+          toolCalls: result.toolCalls,
+        };
+        setMessages((prev) => [...prev, assistantMessage]);
+        apiMessages = [
+          ...apiMessages,
+          { role: "assistant", content: result.content, tool_calls: result.toolCalls },
+        ];
+
+        for (const call of result.toolCalls) {
+          const toolResult = await runToolCall(call);
+          const toolMessage: Message = {
+            id: `${Date.now()}-t-${call.id}`,
+            role: "tool",
+            content: toolResult.text,
+            time: nowTime(),
+            toolCallId: call.id,
+            imageUrl: toolResult.imageUrl,
+          };
+          setMessages((prev) => [...prev, toolMessage]);
+          apiMessages = [
+            ...apiMessages,
+            { role: "tool", content: toolResult.text, tool_call_id: call.id },
+          ];
+
+          if (toolResult.imageUrl) {
+            const visionMessage: ChatMessage = {
+              role: "user",
+              content: [
+                { type: "text", text: "这是刚才截取的手机屏幕，请结合截图和无障碍节点信息继续判断。" },
+                { type: "image_url", image_url: { url: toolResult.imageUrl } },
+              ],
+            };
+            apiMessages = [...apiMessages, visionMessage];
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}-vision-${call.id}`,
+                role: "user",
+                content: "屏幕截图已生成，正在交给模型识别。",
+                time: nowTime(),
+                imageUrl: toolResult.imageUrl,
+              },
+            ]);
+          }
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        appendAssistant(
+          `调用失败：${error instanceof Error ? error.message : "未知错误"}\n\n请检查 Base URL、模型 ID、API Key、网络和网关 CORS 设置。`,
+        );
+        showToast({
+          title: "模型调用失败",
+          description: error instanceof Error ? error.message : "未知错误",
+          status: "error",
+        });
+      }
+    } finally {
+      setLoading(false);
+      abortRef.current = null;
+    }
+  };
+
+  const stop = () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    abortRef.current?.abort();
+    setLoading(false);
+  };
+
+  const clearChat = () => {
+    setMessages([]);
+    setSidebarOpen(false);
+  };
+
+  const messageCount = useMemo(() => messages.length, [messages]);
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <div className="brand-mark">B</div>
+          <div>
+            <strong>beUI Chat</strong>
+            <span>本地演示版</span>
+          </div>
+        </div>
+        <Button variant="primary" className="new-chat" onClick={clearChat}>
+          新建对话
+        </Button>
+        <div className="sidebar-section">
+          <p>当前会话</p>
+          <div className="session-item active">
+            <span>AI 聊天助手</span>
+            <small>{messageCount} 条消息</small>
+          </div>
+        </div>
+        <div className="sidebar-footer">
+          <p>模型：{isAiConfigured(settings) ? settings.model : "本地模拟"}</p>
+          <p>数据保存在浏览器本地</p>
+        </div>
+      </aside>
+
+      {sidebarOpen && (
+        <button
+          className="sidebar-mask"
+          aria-label="关闭侧栏"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <main className="chat-main">
+        <header className="chat-header">
           <Button
-            variant="secondary"
-            onClick={() =>
-              push({
-                title: "操作成功",
-                description: "这是一条来自 AnimatedToastStack 的通知。",
-                status: "success",
-              })
-            }
+            variant="ghost"
+            size="icon"
+            aria-label="打开会话列表"
+            onClick={() => setSidebarOpen(true)}
           >
-            弹出 Toast
+            ☰
+          </Button>
+          <div>
+            <h1>AI 聊天助手</h1>
+            <p>{isAiConfigured(settings) ? `已接入 ${settings.model}` : "本地模拟回复 · 可接入 OpenAI 兼容接口"}</p>
+          </div>
+          <Button
+            variant={creativeEnabled ? "primary" : "ghost"}
+            size="icon"
+            aria-label="创造模式"
+            title="创造模式"
+            onClick={() => setCreativeOpen(true)}
+          >
+            ✦
           </Button>
           <Button
             variant="ghost"
-            onClick={() =>
-              push({
-                title: "提示",
-                description: "Prompt Input 支持模型、斜杠命令、加载和停止状态。",
-                status: "info",
-              })
-            }
+            size="icon"
+            aria-label="模型接入设置"
+            title="模型接入设置"
+            onClick={() => setSettingsOpen(true)}
           >
-            查看输入框说明
+            ⚙
           </Button>
-        </div>
+          <Button variant="secondary" onClick={clearChat}>
+            清空
+          </Button>
+        </header>
 
-        <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+        <section className="message-list" ref={messageListRef}>
+          {messages.map((message) => (
+            <article
+              key={message.id}
+              className={`message-row ${
+                message.role === "user" ? "is-user" : message.role === "tool" ? "is-tool" : "is-ai"
+              }`}
+            >
+              <div className="avatar">{message.role === "user" ? "我" : message.role === "tool" ? "工" : "B"}</div>
+              <div className="bubble-wrap">
+                {message.imageUrl && (
+                  <img className="message-image" src={message.imageUrl} alt="屏幕截图" />
+                )}
+                <div className="bubble">{message.content}</div>
+                <time>{message.time}</time>
+              </div>
+            </article>
+          ))}
+          {loading && (
+            <article className="message-row is-ai">
+              <div className="avatar">B</div>
+              <div className="bubble typing">
+                <span />
+                <span />
+                <span />
+                正在思考…
+              </div>
+            </article>
+          )}
+        </section>
+
+        <footer className="composer">
           <PromptInput
             value={prompt}
             onValueChange={setPrompt}
-            onSubmit={handleSubmit}
+            onSubmit={send}
             models={models}
             model={model}
             onModelChange={setModel}
             commands={commands}
-            command={command}
-            onCommandChange={setCommand}
+            onCommand={(value) => setCommand(value)}
             loading={loading}
-            onStop={() => setLoading(false)}
-            placeholder="输入问题，或用 / 选择命令…"
+            onStop={stop}
+            placeholder="输入消息，或用 / 选择命令…"
           />
-        </div>
+          <p className="disclaimer">
+            {isAiConfigured(settings)
+              ? "消息将直接发送到你配置的模型网关；API Key 仅保存在本机。"
+              : "当前为本地模拟回复；点右上角设置接入 OpenAI 兼容接口。"}
+          </p>
+        </footer>
+      </main>
 
-        <section className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-border bg-card p-4">
-            <h2 className="font-semibold">Button</h2>
-            <p className="mt-2 text-sm text-muted-foreground">主按钮、次按钮、幽灵按钮和按压反馈。</p>
+      <AnimatedToastStack
+        toasts={toasts}
+        onDismiss={dismissToast}
+        fixed
+        position="bottom-center"
+        className="w-[calc(100vw-2rem)] max-w-md [bottom:max(1rem,env(safe-area-inset-bottom))]"
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        settings={settings}
+        testing={testing}
+        onClose={() => setSettingsOpen(false)}
+        onSave={setSettings}
+        onTest={testConnection}
+      />
+      <CreativePanel
+        open={creativeOpen}
+        enabled={creativeEnabled}
+        plugins={plugins}
+        onClose={() => setCreativeOpen(false)}
+        onEnabledChange={setCreativeEnabled}
+        onPluginsChange={setPlugins}
+        onNotice={(title, description, status) => showToast({ title, description, status })}
+      />
+      {pendingApproval && (
+        <div className="settings-overlay" role="dialog" aria-modal="true" aria-label="工具调用确认">
+          <div className="settings-card approval-card">
+            <h2>允许执行工具？</h2>
+            <p>
+              <strong>{pendingApproval.toolName}</strong>（{pendingApproval.risk}）
+            </p>
+            <pre className="approval-args">{JSON.stringify(pendingApproval.args, null, 2)}</pre>
+            <div className="settings-actions">
+              <Button variant="secondary" onClick={() => resolveApproval(false)}>
+                拒绝
+              </Button>
+              <Button variant="primary" onClick={() => resolveApproval(true)}>
+                允许一次
+              </Button>
+            </div>
           </div>
-          <div className="rounded-2xl border border-border bg-card p-4">
-            <h2 className="font-semibold">Toast</h2>
-            <p className="mt-2 text-sm text-muted-foreground">右下角堆叠、自动关闭、手动关闭和状态样式。</p>
-          </div>
-          <div className="rounded-2xl border border-border bg-card p-4">
-            <h2 className="font-semibold">Prompt Input</h2>
-            <p className="mt-2 text-sm text-muted-foreground">模型选择、斜杠命令、提交、加载和停止。</p>
-          </div>
-        </section>
-      </section>
-      <AnimatedToastStack toasts={toasts} onDismiss={dismiss} />
-    </main>
+        </div>
+      )}
+    </div>
   );
 }
