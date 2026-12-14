@@ -16,7 +16,7 @@
 
 最新 Release 资产：
 
-[beui-chat-demo-v1.0.1.apk](https://github.com/weapon111/beui-demo/releases/latest/download/beui-chat-demo-v1.0.1.apk)
+[beui-chat-demo-v1.0.2.apk](https://github.com/weapon111/beui-demo/releases/latest/download/beui-chat-demo-v1.0.2.apk)
 
 > 若 Release 尚未发布或资产名称变化，以 [Releases 页面](https://github.com/weapon111/beui-demo/releases) 为准。
 
@@ -24,11 +24,11 @@ APK 信息：
 
 - 包名：`ai.beui.chat.demo`
 - 应用名：`beUI Chat`
-- versionName：`1.0.1`
-- versionCode：`2`
+- versionName：`1.0.2`
+- versionCode：`3`
 - minSdk：`23`
 - targetSdk：`35`
-- APK SHA256：`11a5d447a89976b4aafe1670e7ac9d0adb46387d57adff5cb1042b04aa02a8d5`
+- APK SHA256：`57f69c0fc507e1ade311d2f0b9a15cb6d603a446e40316d006ee56f37ebc8191`
 
 ## 本地运行 Web 版本
 
