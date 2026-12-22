@@ -36,3 +36,6 @@ android/app/src/main/res/xml/config.xml
 *.aab
 *.keystore
 *.jks
+
+# TypeScript incremental build info
+*.tsbuildinfo
