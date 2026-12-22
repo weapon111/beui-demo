@@ -1,4 +1,4 @@
-import { PhoneControl } from "./phone";
+import { PhoneControl } from "./phone.ts";
 
 export type ToolRisk = "read" | "action" | "danger";
 
