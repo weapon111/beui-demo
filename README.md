@@ -1,6 +1,12 @@
 # beUI AI Chat Demo
 
+[![CI](https://github.com/weapon111/beui-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/weapon111/beui-demo/actions/workflows/ci.yml)
+
+Mobile AI chat agent for Android (React + Capacitor) with OpenAI-compatible models, function calling, accessibility-based phone control, screenshot vision, and webhook plugins.
+
 一个基于 **React + TypeScript + Vite + Tailwind CSS v4 + beUI 组件** 的手机端 AI 聊天应用，并通过 **Capacitor 7** 打包为 Android APK。
+
+<p align="center"><img src="docs/screenshot.png" alt="beUI AI Chat 界面截图" width="320" /></p>
 
 当前版本包含：
 
@@ -32,9 +38,19 @@ APK 信息：
 
 ## 本地运行 Web 版本
 
+需要 Node.js 22.18+（见 `package.json` 的 `engines`）。
+
 ```bash
 npm install
 npm run dev
+```
+
+检查与测试（CI 同样运行这三项）：
+
+```bash
+npm run lint
+npm test
+npm run build
 ```
 
 生产构建：
@@ -161,6 +177,8 @@ src/
 android/
   app/src/main/java/...      Capacitor 插件与无障碍服务
   app/src/main/res/xml/      无障碍服务配置
+tests/                       src/lib 纯函数单元测试（Node 内置 test runner）
+.github/workflows/ci.yml     CI：npm ci + lint + test + build
 ```
 
 ## 已知限制
