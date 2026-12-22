@@ -1,4 +1,4 @@
-import { getAudioContext } from "../lib/audio-context";
+import { getAudioContext, getSoundSettings } from "../lib/audio-context";
 const audioOutput = (context: BaseAudioContext) => context.destination;
 export interface PlayOptions { volume?: number; pitch?: number; }
 export interface SoundTarget { context: BaseAudioContext; destination: AudioNode; when: number; volume: number; pitch: number; }
@@ -25,5 +25,5 @@ const noise: Voice["noise"] = ({ filter = "bandpass", freq, to, q = 1, at = 0, a
 return { tone, noise, click({ freq, q = 2, at = 0, decay = 0.005, gain }) { noise({ freq: freq * (0.94 + Math.random() * 0.12), q, at, attack: 0.0005, decay, gain }); }, strike({ freq, material = "plastic", bend = 1.01, at = 0, decay, gain }) { const { partials, damping } = typeof material === "string" ? MATERIALS[material] : material; for (const [ratio, level] of partials) { if (freq * ratio * pitch * bend > ceiling) continue; tone({ freq: freq * ratio * (1 + (Math.random() * 2 - 1) * 0.003), bend, at, attack: 0.001, decay: decay / ratio ** damping, gain: gain * level }); } } };
 }
 export function defineSound({ name, duration, vary = 0, room = 0.12, build }: SoundRecipe): Sound { const render = (target: SoundTarget) => { const { context, destination } = target; const output = context.createGain(); output.gain.value = MASTER_GAIN * target.volume; output.connect(destination); if (room > 0) { const send = context.createGain(); send.gain.value = room * ROOM_GAIN; output.connect(send).connect(roomFor(context, destination)); } build(voiceFor(target, output)); };
-return { name, duration, render, play({ volume = 1, pitch = 1 } = {}) { const context = getAudioContext(); if (!context || volume <= 0) return; const spread = vary ? 1 + (Math.random() * 2 - 1) * vary : 1; render({ context, destination: context.destination, when: context.currentTime + 0.005, volume, pitch: pitch * spread }); } };
+return { name, duration, render, play({ volume = 1, pitch = 1 } = {}) { const settings = getSoundSettings(); if (!settings.enabled) return; volume *= settings.volume; const context = getAudioContext(); if (!context || volume <= 0) return; const spread = vary ? 1 + (Math.random() * 2 - 1) * vary : 1; render({ context, destination: audioOutput(context), when: context.currentTime + 0.005, volume, pitch: pitch * spread }); } };
 }
