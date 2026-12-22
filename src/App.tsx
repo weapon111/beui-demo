@@ -95,7 +95,7 @@ export default function App() {
   const approvalResolverRef = useRef<((approved: boolean) => void) | null>(null);
   const [settings, setSettings] = useState<AiSettings>(() => loadAiSettings());
   const [testing, setTesting] = useState(false);
-  const { toasts, showToast, dismissToast } = useAnimatedToastStack();
+  const { toasts, showToast, dismissToast, pause, resume } = useAnimatedToastStack();
   const messageListRef = useRef<HTMLElement>(null);
   const timerRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -460,6 +460,8 @@ export default function App() {
       <AnimatedToastStack
         toasts={toasts}
         onDismiss={dismissToast}
+        onPause={pause}
+        onResume={resume}
         fixed
         position="bottom-center"
         className="w-[calc(100vw-2rem)] max-w-md [bottom:max(1rem,env(safe-area-inset-bottom))]"
