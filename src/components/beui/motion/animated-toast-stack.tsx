@@ -11,7 +11,7 @@ import { popSound } from "../sounds/pop";
 import { successSound } from "../sounds/success";
 import { cn } from "../lib/utils";
 import { ToastBody } from "./animated-toast-stack/toast-body";
-import type { AnimatedToast, ToastClassNames, ToastPosition, ToastStatus } from "./animated-toast-stack/types";
+import type { AnimatedToast, ToastClassNames, ToastPosition, ToastStackLabels, ToastStatus } from "./animated-toast-stack/types";
 import { useContentSize } from "./animated-toast-stack/use-content-size";
 
 export type { AnimatedToast, AnimatedToastAction, ToastClassNames, ToastInput, ToastPosition, ToastStatus, UseAnimatedToastStackOptions } from "./animated-toast-stack/types";
@@ -33,7 +33,7 @@ export interface AnimatedToastStackProps {
   classNames?: ToastClassNames;
   icons?: Partial<Record<ToastStatus, ReactNode>>;
   renderToast?: (toast: AnimatedToast) => ReactNode;
-  labels?: Partial<AnimatedToastStackMessages>;
+  labels?: ToastStackLabels;
   sound?: boolean;
   onPause?: () => void;
   onResume?: () => void;
@@ -60,7 +60,7 @@ const PIN_CLASS: Record<ToastPosition, string> = {
   "bottom-left": "items-end justify-start", "bottom-center": "items-end justify-center", "bottom-right": "items-end justify-end",
 };
 const swiped = (info: PanInfo) => Math.abs(info.offset.x) > SWIPE_DISTANCE || Math.abs(info.velocity.x) > SWIPE_SPEED;
-const SOUND_RANK: Record<ToastStatus, number> = { loading: 0, neutral: 1, info: 1, success: 2, error: 3 };
+const SOUND_RANK: Record<ToastStatus, number> = { loading: 0, neutral: 1, info: 1, warning: 1, success: 2, error: 3 };
 
 export function AnimatedToastStack({ toasts, onDismiss, position = "bottom-right", placement, fixed = false, portal, portalRoot, maxVisible = 4, className, classNames, icons, renderToast, labels, sound = false, onPause, onResume }: AnimatedToastStackProps) {
   const t = (key: "dismiss" | "region" | "more", count?: number) => {

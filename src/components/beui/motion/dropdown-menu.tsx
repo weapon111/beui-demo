@@ -66,7 +66,7 @@ export function DropdownMenuTrigger({ children, disabled = false }: DropdownMenu
   const childProps = children.props;
   const childRef = children.props.ref;
   return cloneElement(children, {
-    ref: (node: HTMLElement | null) => { root.triggerRef.current = node; mergeRefs(childRef, node); },
+    ref: (node: HTMLElement | null) => { root.triggerRef.current = node; mergeRefs(childRef)(node); },
     id: childProps.id ?? root.triggerId,
     "aria-haspopup": "menu", "aria-expanded": root.open, "aria-controls": root.open ? root.menuId : undefined,
     "data-state": root.open ? "open" : "closed",
@@ -84,7 +84,7 @@ export function DropdownMenuContent({ children, className, side = "bottom", alig
   const dismiss = useCallback(() => setOpen(false, "first", true), [setOpen]);
   const closeFromKey = useCallback(() => setOpen(false, "first", true), [setOpen]);
   const ignore = useCallback((target: Element) => Boolean(triggerRef.current?.contains(target)) || Boolean(target.closest(`[data-menu-root="${CSS.escape(menuId)}"]`)), [triggerRef, menuId]);
-  useDismiss<HTMLDivElement>({ onDismiss: dismiss, closeOnEscape: true, closeOnOutsidePointer: false });
+  useDismiss<HTMLDivElement>({ onDismiss: dismiss, closeOnEscape: true, closeOnOutsidePointer: true, ref: panelRef, ignore });
   if (!root.mounted) return null;
   return <AnimatePresence custom={root.instant}>{root.open && <PresenceGate>{({ isPresent, gate }) => <MenuPanel id={root.menuId} anchorRef={root.triggerRef} panelRef={panelRef} side={side} align={align} sideOffset={sideOffset} focus={root.focusTarget} instant={root.instant} present={isPresent} gate={gate} labelledBy={root.triggerRef.current?.id ?? root.triggerId} onClose={closeFromKey} className={className}>{children}</MenuPanel>}</PresenceGate>}</AnimatePresence>;
 }
