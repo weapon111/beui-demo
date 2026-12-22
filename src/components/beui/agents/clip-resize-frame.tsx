@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type AnimationPlaybackControls,
   animate,
   type HTMLMotionProps,
   motion,
@@ -61,7 +60,6 @@ export function ClipResizeFrame({
   const reducedMotion = useReducedMotion();
   const initial = useRef(true);
   const size = useMotionValue({ width: 0, height: 0 });
-  const [width, height] = [size.get().width, size.get().height];
   const targetWidth = useTransform(size, (value) => value.width);
   const targetHeight = useTransform(size, (value) => value.height);
 
@@ -81,10 +79,10 @@ export function ClipResizeFrame({
         return;
       }
 
-      const controls = animate(size, next, {
-        duration: axis === "x" ? 0.34 : 0.28,
-        ease: axis === "x" ? SPRING_MORPH : EASE_OUT,
-      });
+      const controls =
+        axis === "x"
+          ? animate(size, next, SPRING_MORPH)
+          : animate(size, next, next.height >= current.height ? GROW : SHRINK);
       return () => controls.stop();
     };
 
